@@ -1,13 +1,14 @@
+
 import React, { useState, useEffect } from "react";
-import {
-    getOrders,
-    addOrder,
-    updateOrder,
-    deleteOrder
-} from "../service/apiService";
 
 function Orders() {
-    const [orders, setOrders] = useState([]);
+    const [orders, setOrders] = useState(() => {
+        try {
+            return JSON.parse(localStorage.getItem("orders")) || [];
+        } catch {
+            return [];
+        }
+    });
 
     const [form, setForm] = useState({
         orderId: "",
@@ -18,19 +19,12 @@ function Orders() {
 
     const [editId, setEditId] = useState(null);
 
-    const fetchOrders = async () => {
-        try {
-            const response = await getOrders();
-            setOrders(response.data);
-        } catch (error) {
-            console.error("Error fetching orders:", error);
-        }
-    };
-
+    // Save orders in browser
     useEffect(() => {
-        fetchOrders();
-    }, []);
+        localStorage.setItem("orders", JSON.stringify(orders));
+    }, [orders]);
 
+    // Handle input changes
     const handleChange = (e) => {
         setForm({
             ...form,
@@ -38,40 +32,37 @@ function Orders() {
         });
     };
 
-    const handleSubmit = async (e) => {
+    // Add / Update Order
+    const handleSubmit = (e) => {
         e.preventDefault();
 
-        try {
-            const orderData = {
-                orderId: Number(form.orderId),
-                customerId: Number(form.customerId),
-                productId: Number(form.productId),
-                status: form.status
-            };
+        const orderData = {
+            orderId: Number(form.orderId),
+            customerId: Number(form.customerId),
+            productId: Number(form.productId),
+            status: form.status
+        };
 
-            if (editId) {
-                await updateOrder(editId, orderData);
-                alert("Order updated successfully!");
-            } else {
-                await addOrder(orderData);
-                alert("Order added successfully!");
+        if (editId === null) {
+            if (orders.some(o => o.orderId === orderData.orderId)) {
+                alert("Order ID already exists!");
+                return;
             }
 
-            setForm({
-                orderId: "",
-                customerId: "",
-                productId: "",
-                status: "Pending"
-            });
+            setOrders([...orders, orderData]);
+            alert("Order added successfully!");
+        } else {
+            setOrders(orders.map(o =>
+                o.orderId === editId ? orderData : o
+            ));
 
-            setEditId(null);
-            fetchOrders();
-
-        } catch (error) {
-            alert(error.response?.data?.error || "Error saving order");
+            alert("Order updated successfully!");
         }
+
+        clearForm();
     };
 
+    // Edit Order
     const handleEdit = (order) => {
         setForm({
             orderId: order.orderId,
@@ -83,16 +74,24 @@ function Orders() {
         setEditId(order.orderId);
     };
 
-    const handleDelete = async (id) => {
+    // Delete Order
+    const handleDelete = (id) => {
         if (window.confirm("Are you sure you want to delete this order?")) {
-            try {
-                await deleteOrder(id);
-                alert("Order deleted successfully!");
-                fetchOrders();
-            } catch (error) {
-                alert(error.response?.data?.error || "Error deleting order");
-            }
+            setOrders(orders.filter(o => o.orderId !== id));
+            alert("Order deleted successfully!");
         }
+    };
+
+    // Clear Form
+    const clearForm = () => {
+        setForm({
+            orderId: "",
+            customerId: "",
+            productId: "",
+            status: "Pending"
+        });
+
+        setEditId(null);
     };
 
     return (
@@ -140,8 +139,14 @@ function Orders() {
                 </select>
 
                 <button type="submit">
-                    {editId ? "Update Order" : "Add Order"}
+                    {editId !== null ? "Update Order" : "Add Order"}
                 </button>
+
+                {editId !== null && (
+                    <button type="button" onClick={clearForm}>
+                        Cancel
+                    </button>
+                )}
             </form>
 
             <h3>Order List</h3>
@@ -159,7 +164,7 @@ function Orders() {
 
                 <tbody>
                     {orders.map((order) => (
-                        <tr key={order._id}>
+                        <tr key={order.orderId}>
                             <td>{order.orderId}</td>
                             <td>{order.customerId}</td>
                             <td>{order.productId}</td>
@@ -175,6 +180,12 @@ function Orders() {
                             </td>
                         </tr>
                     ))}
+
+                    {orders.length === 0 && (
+                        <tr>
+                            <td colSpan="5">No orders found</td>
+                        </tr>
+                    )}
                 </tbody>
             </table>
         </div>

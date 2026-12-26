@@ -1,13 +1,14 @@
+
 import React, { useState, useEffect } from "react";
-import {
-    getProducts,
-    addProduct,
-    updateProduct,
-    deleteProduct
-} from "../service/apiService";
 
 function Products() {
-    const [products, setProducts] = useState([]);
+    const [products, setProducts] = useState(() => {
+        try {
+            return JSON.parse(localStorage.getItem("products")) || [];
+        } catch {
+            return [];
+        }
+    });
 
     const [form, setForm] = useState({
         productId: "",
@@ -18,21 +19,12 @@ function Products() {
 
     const [editId, setEditId] = useState(null);
 
-    // GET - Fetch Products
-    const fetchProducts = async () => {
-        try {
-            const response = await getProducts();
-            setProducts(response.data);
-        } catch (error) {
-            console.log(error);
-            alert("Unable to fetch products");
-        }
-    };
-
+    // Save products in browser
     useEffect(() => {
-        fetchProducts();
-    }, []);
+        localStorage.setItem("products", JSON.stringify(products));
+    }, [products]);
 
+    // Handle input changes
     const handleChange = (e) => {
         setForm({
             ...form,
@@ -40,8 +32,8 @@ function Products() {
         });
     };
 
-    // POST - Add / PATCH - Update
-    const handleSubmit = async (e) => {
+    // Add / Update Product
+    const handleSubmit = (e) => {
         e.preventDefault();
 
         const productData = {
@@ -50,22 +42,28 @@ function Products() {
             price: Number(form.price)
         };
 
-        try {
-            if (editId === null) {
-                await addProduct(productData);
-                alert("Product added successfully!");
-            } else {
-                await updateProduct(editId, productData);
-                alert("Product updated successfully!");
+        if (productData.price <= 0) {
+            alert("Enter a valid price!");
+            return;
+        }
+
+        if (editId === null) {
+            if (products.some(p => p.productId === productData.productId)) {
+                alert("Product ID already exists!");
+                return;
             }
 
-            fetchProducts();
-            clearForm();
+            setProducts([...products, productData]);
+            alert("Product added successfully!");
+        } else {
+            setProducts(products.map(p =>
+                p.productId === editId ? productData : p
+            ));
 
-        } catch (error) {
-            console.log(error);
-            alert(error.response?.data?.error || "Operation failed");
+            alert("Product updated successfully!");
         }
+
+        clearForm();
     };
 
     // Edit Product
@@ -80,46 +78,37 @@ function Products() {
         setEditId(product.productId);
     };
 
-    // PATCH - Update Only Price
-    const patchProduct = async (id) => {
+    // Patch Product Price
+    const patchProduct = (id) => {
         const newPrice = prompt("Enter new price:");
 
         if (
             newPrice === null ||
             newPrice.trim() === "" ||
-            Number(newPrice) <= 0
+            Number(newPrice) <= 0 ||
+            !Number.isFinite(Number(newPrice))
         ) {
             return;
         }
 
-        try {
-            await updateProduct(id, {
-                price: Number(newPrice)
-            });
+        setProducts(products.map(p =>
+            p.productId === id
+                ? { ...p, price: Number(newPrice) }
+                : p
+        ));
 
-            alert("Price updated successfully!");
-            fetchProducts();
-
-        } catch (error) {
-            console.log(error);
-            alert("Price update failed");
-        }
+        alert("Price updated successfully!");
     };
 
-    // DELETE Product
-    const removeProduct = async (id) => {
+    // Delete Product
+    const removeProduct = (id) => {
         if (window.confirm("Are you sure you want to delete?")) {
-            try {
-                await deleteProduct(id);
-                alert("Product deleted successfully!");
-                fetchProducts();
-            } catch (error) {
-                console.log(error);
-                alert("Delete failed");
-            }
+            setProducts(products.filter(p => p.productId !== id));
+            alert("Product deleted successfully!");
         }
     };
 
+    // Clear Form
     const clearForm = () => {
         setForm({
             productId: "",
@@ -199,7 +188,7 @@ function Products() {
 
                 <tbody>
                     {products.map((product) => (
-                        <tr key={product._id}>
+                        <tr key={product.productId}>
                             <td>{product.productId}</td>
                             <td>{product.productName}</td>
                             <td>{product.category}</td>

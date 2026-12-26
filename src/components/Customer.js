@@ -1,13 +1,14 @@
+
 import React, { useState, useEffect } from "react";
-import {
-    getCustomers,
-    addCustomer,
-    updateCustomer,
-    deleteCustomer
-} from "../service/apiService";
 
 function Customers() {
-    const [customers, setCustomers] = useState([]);
+    const [customers, setCustomers] = useState(() => {
+        try {
+            return JSON.parse(localStorage.getItem("customers")) || [];
+        } catch {
+            return [];
+        }
+    });
 
     const [form, setForm] = useState({
         customerId: "",
@@ -18,20 +19,10 @@ function Customers() {
 
     const [editId, setEditId] = useState(null);
 
-    // GET - Fetch Customers
-    const fetchCustomers = async () => {
-        try {
-            const response = await getCustomers();
-            setCustomers(response.data);
-        } catch (error) {
-            console.log(error);
-            alert("Unable to fetch customers");
-        }
-    };
-
+    // Save customers in browser
     useEffect(() => {
-        fetchCustomers();
-    }, []);
+        localStorage.setItem("customers", JSON.stringify(customers));
+    }, [customers]);
 
     // Handle input changes
     const handleChange = (e) => {
@@ -41,8 +32,8 @@ function Customers() {
         });
     };
 
-    // POST - Add / PATCH - Update Customer
-    const handleSubmit = async (e) => {
+    // Add / Update Customer
+    const handleSubmit = (e) => {
         e.preventDefault();
 
         const customerData = {
@@ -50,22 +41,23 @@ function Customers() {
             customerId: Number(form.customerId)
         };
 
-        try {
-            if (editId === null) {
-                await addCustomer(customerData);
-                alert("Customer added successfully!");
-            } else {
-                await updateCustomer(editId, customerData);
-                alert("Customer updated successfully!");
+        if (editId === null) {
+            if (customers.some(c => c.customerId === customerData.customerId)) {
+                alert("Customer ID already exists!");
+                return;
             }
 
-            fetchCustomers();
-            clearForm();
+            setCustomers([...customers, customerData]);
+            alert("Customer added successfully!");
+        } else {
+            setCustomers(customers.map(c =>
+                c.customerId === editId ? customerData : c
+            ));
 
-        } catch (error) {
-            console.log(error);
-            alert(error.response?.data?.error || "Operation failed");
+            alert("Customer updated successfully!");
         }
+
+        clearForm();
     };
 
     // Edit Customer
@@ -80,44 +72,30 @@ function Customers() {
         setEditId(customer.customerId);
     };
 
-    // PATCH - Update Only City
-    const patchCustomer = async (id) => {
+    // Patch Customer City
+    const patchCustomer = (id) => {
         const newCity = prompt("Enter new city:");
 
-        if (newCity === null || newCity.trim() === "") {
-            return;
-        }
+        if (!newCity || newCity.trim() === "") return;
 
-        try {
-            await updateCustomer(id, {
-                city: newCity
-            });
+        setCustomers(customers.map(c =>
+            c.customerId === id
+                ? { ...c, city: newCity.trim() }
+                : c
+        ));
 
-            alert("City updated successfully!");
-            fetchCustomers();
-
-        } catch (error) {
-            console.log(error);
-            alert("City update failed");
-        }
+        alert("City updated successfully!");
     };
 
-    // DELETE Customer
-    const removeCustomer = async (id) => {
+    // Delete Customer
+    const removeCustomer = (id) => {
         if (window.confirm("Are you sure you want to delete?")) {
-            try {
-                await deleteCustomer(id);
-                alert("Customer deleted successfully!");
-                fetchCustomers();
-
-            } catch (error) {
-                console.log(error);
-                alert("Delete failed");
-            }
+            setCustomers(customers.filter(c => c.customerId !== id));
+            alert("Customer deleted successfully!");
         }
     };
 
-    // Clear form
+    // Clear Form
     const clearForm = () => {
         setForm({
             customerId: "",
@@ -197,7 +175,7 @@ function Customers() {
 
                 <tbody>
                     {customers.map((customer) => (
-                        <tr key={customer._id}>
+                        <tr key={customer.customerId}>
                             <td>{customer.customerId}</td>
                             <td>{customer.name}</td>
                             <td>{customer.email}</td>
